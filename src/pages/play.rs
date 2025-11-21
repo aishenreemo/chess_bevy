@@ -42,7 +42,7 @@ pub fn setup(
             size: ChessBoardSize(400.),
             offset: ChessBoardOffset((0., 0.).into()),
             orientation: ChessBoardOrientation(PieceColor::White),
-            position: ChessBoardPosition::from_fen(ChessBoardPosition::DEFAULT_WHITE_FEN),
+            position: ChessBoardPosition::DEFAULT_WHITE_FEN.into(),
             ..default()
         })
         .insert(ChessBoardLabel)

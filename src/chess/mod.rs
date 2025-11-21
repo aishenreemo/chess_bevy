@@ -1,6 +1,8 @@
 pub mod cursor;
+pub mod position;
 pub mod systems;
 
+pub use position::ChessBoardPosition;
 use bevy::prelude::*;
 use systems::*;
 
@@ -21,8 +23,11 @@ impl<S: States + Copy> Plugin for ChessPlugin<S> {
                 place_system,
                 pick_system,
                 drag_system,
+                generate_move_system,
                 move_system,
                 update_square_system,
+                update_square_color,
+                update_capturable_square_color,
             )
                 .run_if(in_state(self.0))
                 .chain(),
@@ -32,11 +37,7 @@ impl<S: States + Copy> Plugin for ChessPlugin<S> {
         {
             app.add_systems(
                 Update,
-                (
-                    update_square_color,
-                    update_interactable_square_color,
-                    update_active_square_color,
-                )
+                (update_interactable_square_color, update_active_square_color)
                     .run_if(in_state(self.0))
                     .chain(),
             );
@@ -82,6 +83,9 @@ pub struct ChessBoardLabel;
 
 #[derive(Component)]
 pub struct InteractableSquare;
+
+#[derive(Component)]
+pub struct CapturableSquare;
 
 #[derive(Component)]
 pub struct ActiveSquare;
@@ -200,79 +204,5 @@ impl Into<ChessPiece> for char {
         };
 
         ChessPiece { color, variant }
-    }
-}
-
-#[derive(Component, Clone)]
-pub struct ChessBoardPosition {
-    pub pieces: [Option<ChessPiece>; 64],
-    pub turn: PieceColor,
-}
-
-impl Default for ChessBoardPosition {
-    fn default() -> Self {
-        ChessBoardPosition::from_fen(ChessBoardPosition::DEFAULT_WHITE_FEN)
-    }
-}
-
-impl ChessBoardPosition {
-    pub const DEFAULT_BLACK_FEN: &'static str =
-        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1";
-    pub const DEFAULT_WHITE_FEN: &'static str =
-        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
-    pub fn from_fen(fen: &str) -> Self {
-        let mut pieces = [None; 64];
-
-        let mut iterator = fen.split_whitespace();
-        let mut square_index: usize = 0;
-
-        let fen_ranks = iterator.next().expect("Invalid FEN: Missing fen position.");
-
-        for rank in fen_ranks.split("/") {
-            for c in rank.chars() {
-                if let Some(num) = c.to_digit(10) {
-                    square_index += num as usize;
-                } else {
-                    let piece = c.into();
-                    pieces[square_index] = Some(piece);
-                    square_index += 1;
-                }
-            }
-        }
-
-        let turn = iterator.next().expect("Invalid FEN: Missing current turn.");
-        let turn = turn.chars().next().unwrap().into();
-
-        ChessBoardPosition { pieces, turn }
-    }
-
-    pub fn change_turn(&mut self) {
-        self.turn = if self.turn == PieceColor::White {
-            PieceColor::Black
-        } else {
-            PieceColor::White
-        };
-    }
-}
-
-impl std::fmt::Debug for ChessBoardPosition {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "+-+-+-+-+-+-+-+-+")?;
-        for i in (0..8).rev() {
-            for j in (0..8).rev() {
-                let ch = match self.pieces[(i * 8) + j] {
-                    Some(piece) => piece.into(),
-                    None => ' ',
-                };
-
-                write!(f, "|{}", ch)?;
-            }
-
-            writeln!(f, "|")?;
-            writeln!(f, "+-+-+-+-+-+-+-+-+")?;
-        }
-
-        Ok(())
     }
 }

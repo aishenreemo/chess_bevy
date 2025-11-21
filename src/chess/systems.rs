@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 use cursor::CursorPosition;
+use position::ChessBoardPosition;
 
 use super::*;
 use crate::ui::palette::ColorPalette;
@@ -247,6 +248,8 @@ pub fn drag_system(
 
     transform.translation.x = cursor_position.0.x - parent_position.x;
     transform.translation.y = cursor_position.0.y - parent_position.y;
+    transform.scale.x = 1.5;
+    transform.scale.y = 1.5;
 }
 
 pub fn place_system(
@@ -256,7 +259,7 @@ pub fn place_system(
     active_squares: Query<(), With<ActiveSquare>>,
     capturable_squares: Query<
         (Entity, &Transform, &Sprite),
-        (Without<InteractableSquare>, With<ChessBoardSquare>),
+        (With<CapturableSquare>, With<ChessBoardSquare>),
     >,
     mut moving_pieces: Query<
         (Entity, &mut Transform),
@@ -275,10 +278,13 @@ pub fn place_system(
         for (piece, mut transform) in moving_pieces.iter_mut() {
             transform.translation.x = 0.;
             transform.translation.y = 0.;
+            transform.scale.x = 1.;
+            transform.scale.y = 1.;
             commands.entity(piece).remove::<MovingPiece>();
         }
     }
 
+    let mut successful = false;
     for (square_entity, square_transform, sprite) in capturable_squares.iter() {
         let position = square_transform.translation.truncate();
         let size = sprite.custom_size.unwrap();
@@ -289,7 +295,60 @@ pub fn place_system(
         }
 
         commands.entity(square_entity).insert(CapturedSquare);
+        successful = true;
+        break;
+    }
+
+    if !successful {
         return;
+    }
+
+    for (square_entity, _, _) in capturable_squares.iter() {
+        commands.entity(square_entity).remove::<CapturableSquare>();
+    }
+}
+
+pub fn generate_move_system(
+    mut commands: Commands,
+    active: Query<(&ChessBoardSquare, &Parent), Added<ActiveSquare>>,
+    positions: Query<(&ChessBoardPosition, &Children)>,
+    capturable_squares: Query<Entity, (With<CapturableSquare>, With<ChessBoardSquare>)>,
+    squares: Query<&ChessBoardSquare, (Without<ActiveSquare>, Without<InteractableSquare>)>,
+) {
+    let Ok((active_square, parent)) = active.get_single() else {
+        return;
+    };
+
+    let Ok((position, children)) = positions.get(parent.get()) else {
+        return;
+    };
+
+    for square in capturable_squares.iter() {
+        commands.entity(square).remove::<CapturableSquare>();
+    }
+
+    let index = active_square.index as usize;
+    let moves = match active_square.piece.map(|p| (p.color, p.variant)) {
+        Some((c, PieceVariant::Knight)) => position.knight_moves(index, c),
+        Some((c, PieceVariant::Pawn)) => position.pawn_moves(index, c),
+        Some((c, PieceVariant::King)) => position.king_moves(index, c),
+        Some((c, PieceVariant::Queen)) => position.queen_moves(index, c),
+        Some((c, PieceVariant::Rook)) => position.rook_moves(index, c),
+        Some((c, PieceVariant::Bishop)) => position.bishop_moves(index, c),
+        _ => vec![],
+    };
+
+    for &child in children.iter() {
+        let Ok(square) = squares.get(child) else {
+            continue;
+        };
+
+        let index = square.index as usize;
+        if !moves.contains(&index) {
+            continue;
+        }
+
+        commands.entity(child).insert(CapturableSquare);
     }
 }
 
@@ -325,7 +384,6 @@ pub fn move_system(
     position.change_turn();
 }
 
-#[cfg(feature = "square-inspector")]
 pub fn update_square_color(
     mut squares: Query<(&ChessBoardSquare, &mut Sprite)>,
     palette: Res<ColorPalette>,
@@ -338,6 +396,15 @@ pub fn update_square_color(
         } else {
             palette.blue
         }
+    }
+}
+
+pub fn update_capturable_square_color(
+    mut capturable_squares: Query<&mut Sprite, With<CapturableSquare>>,
+    palette: Res<ColorPalette>,
+) {
+    for mut sprite in capturable_squares.iter_mut() {
+        sprite.color = palette.yellow;
     }
 }
 
